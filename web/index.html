@@ -164,6 +164,12 @@ const status=t=>$("status").textContent=t;
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e};
 const tab=(label,on,go)=>{const b=el("button",label);b.setAttribute("aria-current",on);b.onclick=go;return b};
 const av=(id,name)=>{const e=el("i",(name||"?")[0].toUpperCase());let h=0;for(const c of String(id||name))h=(h*31+c.charCodeAt(0))%360;e.className="av";e.style.background=`hsl(0 0% ${25+h%30}%)`;return e};
+// Temporary safe fallbacks: prevent missing social-panel code from stopping app startup.
+let groupChats=[];
+let joinedVoice="";
+function drawSocial(){}
+function createGroup(){ $("groupMsg").textContent="Group chat creation is not available yet."; }
+
 function draw(){
   drawSocial();
   const dm=server==="dm",nameOf=id=>people.get(id)||(friends&&friends.get(id))||"Someone",key=id=>[myId,id].sort().join("|");
