@@ -1,5 +1,5 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
-const { defineSecret } = require("firebase-functions/params");
+const { defineSecret, defineString } = require("firebase-functions/params");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, Timestamp, FieldValue } = require("firebase-admin/firestore");
 const { getAuth } = require("firebase-admin/auth");
@@ -9,6 +9,7 @@ initializeApp();
 const db = getFirestore();
 const RESEND_API_KEY = defineSecret("RESEND_API_KEY");
 const CODE_HMAC_SECRET = defineSecret("CODE_HMAC_SECRET");
+const EMAIL_FROM = defineString("EMAIL_FROM");
 
 const REGION = "us-central1";
 const CODE_TTL_MS = 10 * 60 * 1000;
@@ -86,7 +87,7 @@ exports.requestEmailCode = onCall(
         ? (ipSnap.get("count") || 0) + 1 : 1
     });
 
-    const from = process.env.EMAIL_FROM;
+    const from = EMAIL_FROM.value();
     if (!from) throw new HttpsError("failed-precondition", "Email sender is not configured yet.");
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -114,26 +115,30 @@ exports.verifyEmailCode = onCall(
     if (!/^\d{6}$/.test(code)) throw new HttpsError("invalid-argument", "Enter the six-digit code.");
     const ref = db.collection("emailChallenges").doc(digest(email) + "_" + purpose);
 
-    await db.runTransaction(async (tx) => {
+    const verificationResult = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
-      if (!snap.exists) throw new HttpsError("not-found", "That code is invalid or expired. Request a new one.");
+      if (!snap.exists) return "missing";
       const data = snap.data();
       if (data.expiresAt.toMillis() <= Date.now()) {
         tx.delete(ref);
-        throw new HttpsError("deadline-exceeded", "That code expired. Request a new one.");
+        return "expired";
       }
       if ((data.attempts || 0) >= MAX_ATTEMPTS) {
         tx.delete(ref);
-        throw new HttpsError("resource-exhausted", "Too many incorrect attempts. Request a new code.");
+        return "locked";
       }
       const expected = Buffer.from(data.codeHash, "hex");
       const actual = Buffer.from(codeHash(email, purpose, code), "hex");
       if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
         tx.update(ref, { attempts: (data.attempts || 0) + 1 });
-        throw new HttpsError("permission-denied", "That code is incorrect.");
+        return "wrong";
       }
-      tx.delete(ref); // one-time use
+      tx.delete(ref);
+      return "ok";
     });
+    if (verificationResult === "expired") throw new HttpsError("deadline-exceeded", "That code expired. Request a new one.");
+    if (verificationResult === "locked") throw new HttpsError("resource-exhausted", "Too many incorrect attempts. Request a new code.");
+    if (verificationResult !== "ok") throw new HttpsError("permission-denied", "That code is invalid or incorrect.");
     return { ok: true };
   }
 );
