@@ -10,6 +10,7 @@
 <script src="https://www.gstatic.com/firebasejs/12.7.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.7.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.7.0/firebase-functions-compat.js"></script>
 <script>
 const firebaseConfig={
  apiKey:"AIzaSyCYrNHCn9Q1wGFJG6uN2gunEQ4tHDi25rg",
@@ -119,7 +120,26 @@ dialog button{border:1px solid var(--line)}
 <main><header><button id="menu" aria-label="Show menu">☰</button><strong id="title"></strong><small id="note"></small></header><div id="log" aria-live="polite"></div><div id="status">Connecting…</div><div class="send"><input id="text" maxlength="1000" autocomplete="off" aria-label="Message" placeholder="Say something"><button id="go">Send</button></div></main>
 <aside id="members"></aside>
 </div>
-<div id="gate"><h1>Nook</h1><p>Make an account to start chatting.</p><input id="email" type="email" maxlength="254" autocomplete="email" placeholder="Email address" aria-label="Email address"><input id="uname" maxlength="20" autocomplete="username" placeholder="Username" aria-label="Username"><input id="pass" type="password" maxlength="64" autocomplete="current-password" placeholder="Password" aria-label="Password"><div><button id="signup">Sign up</button> <button id="login">Log in</button></div><p id="gmsg" aria-live="polite"></p></div>
+<div id="gate">
+<h1>Nook</h1><p id="gateHint">Your place to chat.</p>
+<div id="stepCredentials">
+<input id="uname" maxlength="20" autocomplete="username" placeholder="Username" aria-label="Username">
+<input id="pass" type="password" maxlength="64" autocomplete="current-password" placeholder="Password" aria-label="Password">
+<div><button id="signup">Sign up</button> <button id="login">Sign in</button></div>
+</div>
+<div id="stepEmail" hidden>
+<p>Enter your email address.</p>
+<input id="email" type="email" maxlength="254" autocomplete="email" placeholder="Email address" aria-label="Email address">
+<div><button id="emailContinue">Send code</button> <button id="emailBack" type="button">Back</button></div>
+</div>
+<div id="stepCode" hidden>
+<p>Enter the six-digit code sent to your email.</p>
+<input id="emailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" aria-label="Six-digit email code">
+<div><button id="verifyCode">Verify and continue</button> <button id="resendCode" type="button">Resend code</button></div>
+<button id="codeBack" type="button">Back</button>
+</div>
+<p id="gmsg" aria-live="polite"></p>
+</div>
 <dialog id="prof" aria-label="Profile"><strong id="pname"></strong><p>Your Nook profile</p>
 <label>What you're doing<input id="activityText" maxlength="100" placeholder="e.g. Playing Minecraft"></label>
 <label>Share activity with friends <input id="shareActivity" type="checkbox" checked></label>
@@ -323,30 +343,63 @@ function gate(){
 }
 function setIn(v){inside=v;gate();draw()}
 const gmsg=t=>$("gmsg").textContent=t;
-async function signup(){
-  const email=$("email").value.trim().toLowerCase(),username=$("uname").value.trim(),pw=$("pass").value;
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return gmsg("Enter a valid email address.");
-  if(!/^[\w-]{2,20}$/.test(username))return gmsg("Use 2 to 20 letters, numbers, _ or -.");
-  if(pw.length<6)return gmsg("Use a password with at least 6 characters.");
-  if(!loaded)return gmsg("Still connecting. Try again in a moment.");
-  if([...people.values()].some(n=>n.toLowerCase()===username.toLowerCase()))return gmsg("That username is taken.");
-  try{
-    const credential=await auth.createUserWithEmailAndPassword(email,pw);
-    myId=credential.user.uid;
-    await db.doc("profiles/"+myId).set({id:myId,username,email,activity:"",shareActivity:true});
-    $("pass").value="";gmsg("");
-  }catch(e){
-    const errors={"auth/email-already-in-use":"That email already has an account. Press Log in.","auth/invalid-email":"That email address is invalid.","auth/weak-password":"Choose a stronger password (at least 6 characters)."};
-    gmsg(errors[e.code]||"Couldn’t sign up: "+(e.message||"please try again."));
-  }
+const functions=firebase.app().functions("us-central1");
+let authMode="signup",pendingUsername="",pendingPassword="",pendingEmail="";
+function showAuthStep(step){
+  $("stepCredentials").hidden=step!=="credentials";
+  $("stepEmail").hidden=step!=="email";
+  $("stepCode").hidden=step!=="code";
+  $("gateHint").textContent=step==="credentials"?"Sign in or create your Nook account.":step==="email"?"Add your email to continue.":"Check your inbox for your Nook code.";
 }
-$("signup").onclick=signup;
-$("login").onclick=async()=>{
-  const email=$("email").value.trim().toLowerCase(),pw=$("pass").value;
-  if(!email||!pw)return gmsg("Enter your email and password.");
-  try{await auth.signInWithEmailAndPassword(email,pw);$("pass").value="";gmsg("")}
-  catch(e){gmsg(e.code==="auth/invalid-credential"?"Wrong email or password.":(e.message||"Couldn’t log in. Try again."))}
-};
+function beginAuth(mode){
+  authMode=mode;pendingUsername=$("uname").value.trim();pendingPassword=$("pass").value;
+  if(!/^[\\w-]{2,20}$/.test(pendingUsername))return gmsg("Use 2 to 20 letters, numbers, _ or - for your username.");
+  if(pendingPassword.length<6)return gmsg("Use a password with at least 6 characters.");
+  gmsg("");showAuthStep("email");$("email").focus();
+}
+$("signup").onclick=()=>beginAuth("signup");
+$("login").onclick=()=>beginAuth("login");
+async function sendEmailCode(){
+  pendingEmail=$("email").value.trim().toLowerCase();
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(pendingEmail))return gmsg("Enter a valid email address.");
+  $("emailContinue").disabled=true;gmsg("Sending your code…");
+  try{
+    await functions.httpsCallable("requestEmailCode")({email:pendingEmail,purpose:authMode});
+    showAuthStep("code");$("emailCode").focus();gmsg("Code sent. It expires in 10 minutes.");
+  }catch(e){gmsg(e.message||"Couldn’t send the code. Try again.");}
+  finally{$("emailContinue").disabled=false;}
+}
+$("emailContinue").onclick=sendEmailCode;
+$("emailBack").onclick=()=>{gmsg("");showAuthStep("credentials")};
+$("codeBack").onclick=()=>{gmsg("");showAuthStep("email")};
+$("resendCode").onclick=sendEmailCode;
+async function verifyEmailCode(){
+  const code=$("emailCode").value.trim();
+  if(!/^\\d{6}$/.test(code))return gmsg("Enter the six-digit code from your email.");
+  $("verifyCode").disabled=true;gmsg("Checking your code…");
+  try{
+    await functions.httpsCallable("verifyEmailCode")({email:pendingEmail,code,purpose:authMode});
+    if(authMode==="signup"){
+      if([...people.values()].some(n=>n.toLowerCase()===pendingUsername.toLowerCase()))throw new Error("That username is taken.");
+      const credential=await auth.createUserWithEmailAndPassword(pendingEmail,pendingPassword);
+      myId=credential.user.uid;
+      await db.doc("profiles/"+myId).set({id:myId,username:pendingUsername,email:pendingEmail,activity:"",shareActivity:true});
+    }else{
+      const credential=await auth.signInWithEmailAndPassword(pendingEmail,pendingPassword);
+      const profile=await db.doc("profiles/"+credential.user.uid).get();
+      const savedName=profile.exists?String(profile.data().username||""):"";
+      if(!savedName||savedName.toLowerCase()!==pendingUsername.toLowerCase()){
+        await auth.signOut();throw new Error("That username doesn't match this email account.");
+      }
+    }
+    $("pass").value="";$("emailCode").value="";pendingPassword="";gmsg("");
+  }catch(e){
+    const messages={"auth/email-already-in-use":"That email already has an account. Choose Sign in.","auth/weak-password":"Choose a stronger password (at least 6 characters).","auth/invalid-credential":"Username, email, or password didn’t match."};
+    gmsg(messages[e.code]||e.message||"Couldn’t finish. Check your details and try again.");
+  }finally{$("verifyCode").disabled=false;}
+}
+$("verifyCode").onclick=verifyEmailCode;
+$("emailCode").onkeydown=e=>{if(e.key==="Enter")verifyEmailCode()};
 $("dm").onclick=()=>{server="dm";current="";draw()};
 $("menu").onclick=()=>document.body.classList.toggle("open");
 $("me").onclick=()=>{
