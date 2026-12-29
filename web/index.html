@@ -143,11 +143,60 @@ dialog button{border:1px solid var(--line)}
 <script>
 const $=id=>document.getElementById(id);
 let db=null,ready=false,current="general",msgs=[],extra=[],servers=[],server="home",people=new Map(),loaded=false,inside=false,myId=null,friends=null;
+let groupChats=[];
+let joinedVoice="";
+try{groupChats=JSON.parse(localStorage.getItem("nook-groups")||"[]")}catch(e){}
 const status=t=>$("status").textContent=t;
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e};
 const tab=(label,on,go)=>{const b=el("button",label);b.setAttribute("aria-current",on);b.onclick=go;return b};
 const av=(id,name)=>{const e=el("i",(name||"?")[0].toUpperCase());let h=0;for(const c of String(id||name))h=(h*31+c.charCodeAt(0))%360;e.className="av";e.style.background=`hsl(0 0% ${25+h%30}%)`;return e};
-function draw(){\n  drawSocial();
+
+function saveGroups(){
+  try{localStorage.setItem("nook-groups",JSON.stringify(groupChats))}catch(e){}
+}
+function drawSocial(){
+  const groupButtons=groupChats.map(g=>{
+    const b=tab("▣ "+g.name,server==="dm"&&current===g.id,()=>{
+      server="dm";current=g.id;document.body.classList.remove("open");draw();
+    });
+    b.title="Group chat";return b;
+  });
+  $("groups").replaceChildren(...(groupButtons.length?groupButtons:[el("small","No group chats yet.")]));
+  const rooms=["General","Gaming","Chill"];
+  $("voiceRooms").replaceChildren(...rooms.map(name=>{
+    const id=name.toLowerCase().replace(/\s+/g,"-");
+    const b=el("button",(joinedVoice===id?"● ":"○ ")+name);
+    b.onclick=()=>{
+      $("voiceTitle").textContent=name+" voice room";
+      $("voiceState").textContent=joinedVoice===id?"You are in this room. Live audio is not enabled in this prototype.":"Preview only — live audio requires a voice server.";
+      $("voiceToggle").textContent=joinedVoice===id?"Leave room":"Join room";
+      $("voiceDialog").dataset.room=id;$("voiceDialog").showModal();
+    };
+    return b;
+  }));
+}
+async function createGroup(){
+  const name=$("groupName").value.trim();
+  const requested=$("groupMembers").value.split(",").map(v=>v.trim().toLowerCase()).filter(Boolean);
+  if(!name){$("groupMsg").textContent="Enter a group name.";return}
+  const memberIds=[myId];
+  for(const username of requested){
+    const match=[...people].find(([id,n])=>n.toLowerCase()===username&&id!==myId);
+    if(!match){$("groupMsg").textContent="Couldn't find the username: "+username;return}
+    if(!memberIds.includes(match[0]))memberIds.push(match[0]);
+  }
+  if(memberIds.length<2){$("groupMsg").textContent="Add at least one other person by username.";return}
+  const group={id:"group-"+Date.now().toString(36),name,members:memberIds,createdAt:Date.now()};
+  try{
+    if(db)await db.doc("groups/"+group.id).set(group);
+    groupChats.push(group);saveGroups();
+    $("groupName").value="";$("groupMembers").value="";$("groupMsg").textContent="";
+    $("groupDialog").close();server="dm";current=group.id;draw();
+  }catch(e){$("groupMsg").textContent="Couldn't create the group. Check your connection and permissions."}
+}
+
+function draw(){
+  drawSocial();
   const dm=server==="dm",nameOf=id=>people.get(id)||(friends&&friends.get(id))||"Someone",key=id=>[myId,id].sort().join("|");
   const pick=c=>()=>{current=c;document.body.classList.remove("open");draw()};
   const all=[{id:"home",name:"Lounge"},...servers];
@@ -195,7 +244,8 @@ async function send(){
   const text=$("text").value.trim(),name=people.get(myId);
   if(!name)return;
   if(!text||!ready||!current)return;
-  const m={server,channel:current,name,text,t:Date.now()};\n  if(groupChats.some(g=>g.id===current))m.group=true;
+  const m={server,channel:current,name,text,t:Date.now()};
+  if(groupChats.some(g=>g.id===current))m.group=true;
   if(myId)m.uid=myId;
   $("text").value="";
   if(!db){msgs.push(m);draw();return}
@@ -367,6 +417,7 @@ gate();
     loaded=true;draw();
   });
   all(db.collection("servers"),a=>{servers=a.map(v=>({id:String(v.id),name:String(v.name)}))});
+  all(db.collection("groups"),a=>{groupChats=a.filter(g=>(g.members||[]).includes(myId));saveGroups();draw()});
   all(db.collection("channels"),a=>{extra=a});
   all(db.collection("messages").orderBy("t","desc").limit(200),a=>{msgs=a;status("")});
   all(db.collection("data/users/"+myId),a=>{friends=new Map(a.filter(f=>f.id).map(f=>[f.id,String(f.name)]))});
