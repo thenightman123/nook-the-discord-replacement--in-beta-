@@ -7,6 +7,23 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="nook-icon.svg" type="image/svg+xml">
 <title>Nook</title>
+<script src="https://www.gstatic.com/firebasejs/12.7.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.7.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig={
+ apiKey:"AIzaSyCYrNHCn9Q1wGFJG6uN2gunEQ4tHDi25rg",
+ authDomain:"nook-the-discord-replacement.firebaseapp.com",
+ projectId:"nook-the-discord-replacement",
+ storageBucket:"nook-the-discord-replacement.firebasestorage.app",
+ messagingSenderId:"28404031775",
+ appId:"1:28404031775:web:ed0f461c45f92d86b7102a",
+ measurementId:"G-M0RHES92HZ"
+};
+firebase.initializeApp(firebaseConfig);
+window.nookAuth=firebase.auth();
+window.nookDb=firebase.firestore();
+</script>
 <meta name="claude:search" content="A lightweight group chat app, a bit like Discord. Sign up with a username, join or add servers, switch between channels, add new ones, send messages, keep a friends list, send direct messages, see members and change colors and text size in settings. Gray, white or black color themes.">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
 <style>
@@ -102,7 +119,7 @@ dialog button{border:1px solid var(--line)}
 <main><header><button id="menu" aria-label="Show menu">☰</button><strong id="title"></strong><small id="note"></small></header><div id="log" aria-live="polite"></div><div id="status">Connecting…</div><div class="send"><input id="text" maxlength="1000" autocomplete="off" aria-label="Message" placeholder="Say something"><button id="go">Send</button></div></main>
 <aside id="members"></aside>
 </div>
-<div id="gate"><h1>Nook</h1><p>Make an account to start chatting.</p><input id="uname" maxlength="20" placeholder="Username" aria-label="Username"><input id="pass" type="password" maxlength="64" placeholder="Password" aria-label="Password"><div><button id="signup">Sign up</button> <button id="login">Log in</button></div><p id="gmsg" aria-live="polite"></p></div>
+<div id="gate"><h1>Nook</h1><p>Make an account to start chatting.</p><input id="email" type="email" maxlength="254" autocomplete="email" placeholder="Email address" aria-label="Email address"><input id="uname" maxlength="20" autocomplete="username" placeholder="Username" aria-label="Username"><input id="pass" type="password" maxlength="64" autocomplete="current-password" placeholder="Password" aria-label="Password"><div><button id="signup">Sign up</button> <button id="login">Log in</button></div><p id="gmsg" aria-live="polite"></p></div>
 <dialog id="prof" aria-label="Profile"><strong id="pname"></strong><p>Your Nook profile</p>
 <label>What you're doing<input id="activityText" maxlength="100" placeholder="e.g. Playing Minecraft"></label>
 <label>Share activity with friends <input id="shareActivity" type="checkbox" checked></label>
@@ -142,12 +159,13 @@ dialog button{border:1px solid var(--line)}
 </dialog>
 <script>
 const $=id=>document.getElementById(id);
-let db=null,ready=false,current="general",msgs=[],extra=[],servers=[],server="home",people=new Map(),loaded=false,inside=false,myId=null,friends=null;
+let db=window.nookDb,auth=window.nookAuth,ready=false,current="general",msgs=[],extra=[],servers=[],server="home",people=new Map(),loaded=false,inside=false,myId=null,friends=null;
 const status=t=>$("status").textContent=t;
 const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e};
 const tab=(label,on,go)=>{const b=el("button",label);b.setAttribute("aria-current",on);b.onclick=go;return b};
 const av=(id,name)=>{const e=el("i",(name||"?")[0].toUpperCase());let h=0;for(const c of String(id||name))h=(h*31+c.charCodeAt(0))%360;e.className="av";e.style.background=`hsl(0 0% ${25+h%30}%)`;return e};
-function draw(){\n  drawSocial();
+function draw(){
+  drawSocial();
   const dm=server==="dm",nameOf=id=>people.get(id)||(friends&&friends.get(id))||"Someone",key=id=>[myId,id].sort().join("|");
   const pick=c=>()=>{current=c;document.body.classList.remove("open");draw()};
   const all=[{id:"home",name:"Lounge"},...servers];
@@ -195,7 +213,8 @@ async function send(){
   const text=$("text").value.trim(),name=people.get(myId);
   if(!name)return;
   if(!text||!ready||!current)return;
-  const m={server,channel:current,name,text,t:Date.now()};\n  if(groupChats.some(g=>g.id===current))m.group=true;
+  const m={server,channel:current,name,text,t:Date.now()};
+  if(groupChats.some(g=>g.id===current))m.group=true;
   if(myId)m.uid=myId;
   $("text").value="";
   if(!db){msgs.push(m);draw();return}
@@ -258,10 +277,12 @@ function showMember(id,name){
   $("dmMember").onclick=()=>{server="dm";current=[myId,id].sort().join("|");$("userDialog").close();draw()};
   $("userDialog").showModal();
 }
-function saveMyActivity(){
+async function saveMyActivity(){
+  if(!myId)return;
   activityByUser[myId]={text:$("activityText").value.trim(),share:$("shareActivity").checked};
   try{localStorage.setItem("nook-activity",JSON.stringify(activityByUser))}catch(e){}
-  $("myActivityPreview").textContent=activityByUser[myId].text?"Activity saved on this device.":"No activity set.";
+  try{await db.doc("profiles/"+myId).set({activity:activityByUser[myId].text,shareActivity:activityByUser[myId].share},{merge:true});$("myActivityPreview").textContent="Activity saved."}
+  catch(e){$("myActivityPreview").textContent="Couldn’t save activity. Check Firestore rules."}
   draw();
 }
 
@@ -294,39 +315,31 @@ function gate(){
   for(const e of document.querySelectorAll("#app"))e.inert=locked;
   $("me").textContent="👤 "+(name||"");$("pname").textContent=name||"";
 }
-function setIn(v){inside=v;try{localStorage.setItem("in2",v?"1":"0")}catch(e){}gate();draw()}
+function setIn(v){inside=v;gate();draw()}
 const gmsg=t=>$("gmsg").textContent=t;
 async function signup(){
-  const username=$("uname").value.trim();
-  if(!loaded)return gmsg("Still connecting. Try again in a moment.");
-  if(people.has(myId))return gmsg("You already have an account. Press Log in.");
+  const email=$("email").value.trim().toLowerCase(),username=$("uname").value.trim(),pw=$("pass").value;
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return gmsg("Enter a valid email address.");
   if(!/^[\w-]{2,20}$/.test(username))return gmsg("Use 2 to 20 letters, numbers, _ or -.");
-  if([...people.values()].some(n=>n.toLowerCase()===username.toLowerCase()))return gmsg("That username is taken.");
-  const pw=$("pass").value;
   if(pw.length<6)return gmsg("Use a password with at least 6 characters.");
-  try{await setPw(pw);$("pass").value="";await db.doc("profiles/"+myId).set({id:myId,username});people.set(myId,username);gmsg("");setIn(true)}
-  catch(e){gmsg("Couldn’t sign up. You may only have view access.")}
+  if(!loaded)return gmsg("Still connecting. Try again in a moment.");
+  if([...people.values()].some(n=>n.toLowerCase()===username.toLowerCase()))return gmsg("That username is taken.");
+  try{
+    const credential=await auth.createUserWithEmailAndPassword(email,pw);
+    myId=credential.user.uid;
+    await db.doc("profiles/"+myId).set({id:myId,username,email,activity:"",shareActivity:true});
+    $("pass").value="";gmsg("");
+  }catch(e){
+    const errors={"auth/email-already-in-use":"That email already has an account. Press Log in.","auth/invalid-email":"That email address is invalid.","auth/weak-password":"Choose a stronger password (at least 6 characters)."};
+    gmsg(errors[e.code]||"Couldn’t sign up: "+(e.message||"please try again."));
+  }
 }
 $("signup").onclick=signup;
-const pwDoc=()=>db.doc("data/users/"+myId+"/pw");
-async function hash(pw,salt){
-  const bytes=t=>new TextEncoder().encode(t);
-  const key=await crypto.subtle.importKey("raw",bytes(pw),"PBKDF2",false,["deriveBits"]);
-  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:bytes(salt),iterations:100000},key,256);
-  return Array.from(new Uint8Array(bits),v=>v.toString(16).padStart(2,"0")).join("");
-}
-async function setPw(pw){const salt=crypto.randomUUID();await pwDoc().set({salt,hash:await hash(pw,salt)})}
 $("login").onclick=async()=>{
-  if(!loaded)return gmsg("Still connecting. Try again in a moment.");
-  if(!people.has(myId))return gmsg("No account yet. Choose a username and password, then press Sign up.");
-  const pw=$("pass").value,wrong="Wrong username or password.";
-  if($("uname").value.trim().toLowerCase()!==people.get(myId).toLowerCase())return gmsg(wrong);
-  try{
-    const snap=await pwDoc().get();
-    if(snap.exists){const d=snap.data();if(await hash(pw,d.salt)!==d.hash)return gmsg(wrong)}
-    else{if(pw.length<6)return gmsg("Use a password with at least 6 characters.");await setPw(pw)}
-    $("pass").value="";gmsg("");setIn(true);
-  }catch(e){gmsg("Couldn’t log in. Try again.")}
+  const email=$("email").value.trim().toLowerCase(),pw=$("pass").value;
+  if(!email||!pw)return gmsg("Enter your email and password.");
+  try{await auth.signInWithEmailAndPassword(email,pw);$("pass").value="";gmsg("")}
+  catch(e){gmsg(e.code==="auth/invalid-credential"?"Wrong email or password.":(e.message||"Couldn’t log in. Try again."))}
 };
 $("dm").onclick=()=>{server="dm";current="";draw()};
 $("menu").onclick=()=>document.body.classList.toggle("open");
@@ -337,7 +350,7 @@ $("me").onclick=()=>{
   $("prof").showModal();
 };
 $("pclose").onclick=()=>$("prof").close();
-$("out").onclick=()=>{$("prof").close();setIn(false)};
+$("out").onclick=async()=>{$("prof").close();try{await auth.signOut()}catch(e){status("Couldn’t log out. Try again.")}};
 $("adds").onclick=()=>$("srv").showModal();
 $("scancel").onclick=()=>$("srv").close();
 $("smake").onclick=async()=>{
@@ -353,14 +366,13 @@ $("addf").onkeydown=e=>{
   if(!hit)return status("No account with that username yet.");
   saveFriend(...hit);$("addf").value="";status("");
 };
-try{inside=localStorage.getItem("in2")==="1"}catch(e){}
 gate();
-(async()=>{
-  try{db=await window.claude.use("db");const u=await window.claude.use("user");myId=u?await u.id():null}catch(e){}
-  if(!db||!myId){gmsg("To make an account, sign in to claude.ai and open this with access to interact.");return}
-  ready=true;
-  const fail=()=>{status("Lost the connection. Reload to try again.");gmsg("Couldn’t connect. Reload to try again.")};
-  const all=(q,use)=>q.onSnapshot(s=>{use(s.docs.map(d=>d.data()));gate();draw()},fail);
+let stopListeners=[];
+function clearListeners(){stopListeners.forEach(stop=>{try{stop()}catch(e){}});stopListeners=[]}
+function startUserData(uid){
+  clearListeners();myId=uid;ready=true;
+  const fail=e=>{console.error("Nook Firestore error:",e);status("Database connection problem. Check Firestore rules.");gmsg("Couldn’t load Nook data. Check Firebase Firestore rules.")};
+  const all=(q,use)=>stopListeners.push(q.onSnapshot(s=>{use(s.docs.map(d=>d.data()));gate();draw()},fail));
   all(db.collection("profiles"),a=>{
     people=new Map(a.map(p=>[p.id,String(p.username)]));
     for(const p of a)if(p.id)activityByUser[p.id]={text:String(p.activity||""),share:p.shareActivity!==false};
@@ -369,8 +381,14 @@ gate();
   all(db.collection("servers"),a=>{servers=a.map(v=>({id:String(v.id),name:String(v.name)}))});
   all(db.collection("channels"),a=>{extra=a});
   all(db.collection("messages").orderBy("t","desc").limit(200),a=>{msgs=a;status("")});
-  all(db.collection("data/users/"+myId),a=>{friends=new Map(a.filter(f=>f.id).map(f=>[f.id,String(f.name)]))});
-})();
+  all(db.collection("data/users/"+uid),a=>{friends=new Map(a.filter(f=>f.id).map(f=>[f.id,String(f.name)]))});
+}
+auth.onAuthStateChanged(user=>{
+  clearListeners();loaded=false;ready=false;friends=null;msgs=[];extra=[];servers=[];
+  if(!user){myId=null;inside=false;try{localStorage.removeItem("in2")}catch(e){}gate();draw();status("Sign in to connect to Nook.");return}
+  inside=true;try{localStorage.setItem("in2","1")}catch(e){}
+  startUserData(user.uid);gate();draw();status("Connecting to Nook…");
+});
 </script>
 <script>
 if("serviceWorker" in navigator && location.protocol.startsWith("http")) {
