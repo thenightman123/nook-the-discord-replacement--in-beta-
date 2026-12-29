@@ -1,0 +1,17 @@
+{
+  "name": "Nook Social",
+  "short_name": "Nook",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#10191b",
+  "theme_color": "#0f3b40",
+  "description": "Nook social chat, friends, groups and activity presence.",
+  "icons": [
+    {
+      "src": "nook-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

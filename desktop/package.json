@@ -1,0 +1,31 @@
+{
+  "name": "nook-desktop",
+  "version": "1.0.0",
+  "description": "Nook Social desktop app",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "social.nook.desktop",
+    "productName": "Nook",
+    "files": [
+      "src/**/*",
+      "../web/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    }
+  }
+}

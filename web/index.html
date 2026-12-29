@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f3b40">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="nook-icon.svg" type="image/svg+xml">
+<title>Nook</title>
+<meta name="claude:search" content="A lightweight group chat app, a bit like Discord. Sign up with a username, join or add servers, switch between channels, add new ones, send messages, keep a friends list, send direct messages, see members and change colors and text size in settings. Gray, white or black color themes.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f7fafa;--ink:#13282b;--mute:#5d7376;--side:#0f3b40;--sideink:#d8eeee;--line:#d5e3e4;--hot:#ffb627;--hotink:#13282b;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10191b;--ink:#e4f0f0;--mute:#8fa6a9;--side:#0a2629;--line:#24383b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10191b;--ink:#e4f0f0;--mute:#8fa6a9;--side:#0a2629;--line:#24383b;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 "Bricolage Grotesque",system-ui,sans-serif}
+button,input,select{font:inherit;border-radius:8px}
+button{cursor:pointer;border:0;background:none;color:inherit;padding:6px 8px}
+button:focus-visible,input:focus-visible{outline:2px solid var(--hot)}
+input{border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 10px;min-width:0}
+[hidden]{display:none!important}
+#app{display:flex;height:100%}
+#rail{width:68px;flex:none;display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 0;overflow:auto;background:var(--side);color:var(--sideink);border-right:1px solid var(--line)}
+#rail hr{width:32px;border:1px solid #8886}
+#servers{display:contents}
+#rail button{width:46px;height:46px;flex:none;padding:0;border-radius:16px 16px 16px 4px;background:#8883;font-weight:700}
+#rail button[aria-current="true"]{background:var(--hot);color:var(--hotink)}
+#rail #dm{font-size:1.4rem}
+#dm,#me{filter:grayscale(1)}
+#rail #adds{margin-top:auto;font-size:1.5rem}
+#panel{width:232px;flex:none;display:flex;flex-direction:column;background:var(--side);color:var(--sideink)}
+header{display:flex;align-items:center;gap:8px;min-height:50px;padding:8px 12px;border-bottom:1px solid #8884}
+.scroll{flex:1;overflow:auto;padding:8px}
+#chanbox,#dmbox,#chans,#friends{display:flex;flex-direction:column;gap:2px}
+h2{font-size:.8rem;padding:6px 8px;opacity:.75}
+.scroll button{text-align:left;overflow-wrap:anywhere}
+.scroll button[aria-current="true"]{background:#8884;font-weight:700}
+.scroll small{color:inherit;opacity:.75;padding:4px 8px}
+.f{display:flex;align-items:center}
+.f button:first-child{flex:1;display:flex;align-items:center;gap:8px}
+#bar{display:flex;gap:4px;padding:8px;background:#0003}
+#me{flex:1;min-width:0;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:700}
+main{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+#menu{display:none}
+#log{flex:1;overflow:auto;padding:14px}
+.m{display:flex;gap:12px;margin-bottom:var(--gap,12px);overflow-wrap:anywhere;white-space:pre-wrap}
+.m>div{min-width:0}
+.m b{margin-right:8px}
+.m button{font-size:.8rem;color:var(--mute);text-decoration:underline;padding:0 8px}
+.av{width:34px;height:34px;flex:none;border-radius:50%;display:inline-grid;place-items:center;font-style:normal;font-weight:700;color:#fff}
+small,#status{color:var(--mute);font-size:.8rem}
+#status{padding:0 14px}
+.send{display:flex;gap:8px;padding:10px 14px}
+.send input{flex:1}
+.send button,#gate button{background:var(--hot);color:var(--hotink);font-weight:700;padding:8px 16px}
+aside{width:190px;flex:none;overflow:auto;padding:10px;border-left:1px solid var(--line)}
+aside div{display:flex;align-items:center;gap:8px;padding:4px 0;overflow-wrap:anywhere}
+#gate{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;padding:20px;text-align:center;background:var(--bg)}
+#gate input{width:min(240px,100%)}
+#gate h1{font-size:2.4rem}
+dialog{margin:auto;width:min(320px,92vw);padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
+dialog label{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:14px 0}
+dialog input{padding:0;width:120px}
+dialog input[type=checkbox]{width:20px;height:20px}
+dialog #sname{display:block;width:100%;padding:9px 12px;margin:12px 0}
+dialog button{border:1px solid var(--line)}
+@media (max-width:900px){aside{display:none}}
+@media (max-width:640px){#menu{display:block}#rail,#panel{display:none}.open #rail,.open #panel{display:flex}.open main{flex:0 0 56px}}
+
+#members .member{width:100%;text-align:left;display:flex;align-items:center;gap:8px;padding:6px;border-radius:8px}
+#members .member:hover{background:#8882}
+.presence{width:8px;height:8px;border-radius:50%;background:#42b883;display:inline-block;flex:none}
+.activity{font-size:.76rem;color:var(--mute);display:block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#groups,#voiceRooms{display:flex;flex-direction:column;gap:3px}
+#groups button,#voiceRooms button{text-align:left;padding:7px 8px}
+#groups button[aria-current="true"]{background:#8884;font-weight:700}
+#newGroupBtn{border:1px solid #8886;margin-top:4px}
+#apps{display:flex;flex-direction:column;gap:10px;margin:14px 0}
+.approw{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:10px}
+.approw .appinfo{flex:1;min-width:0}
+.approw small{display:block}
+.approw button,.action{border:1px solid var(--line);padding:7px 10px;border-radius:8px}
+#connected{background:var(--hot);color:var(--hotink);font-weight:700;border:0;padding:8px 12px}
+#activityText{width:100%;margin:8px 0}
+#profileActivity{margin:12px 0;padding:10px;border:1px solid var(--line);border-radius:10px}
+#profileActivity small{display:block}
+#appsNote{font-size:.82rem;color:var(--mute);margin-top:8px}
+@media(max-width:640px){aside{display:none}}
+</style>
+</head>
+<body>
+<div id="app">
+<nav id="rail"><button id="dm" title="Direct messages" aria-label="Direct messages">🛋️</button><hr><div id="servers"></div><button id="adds" title="Add server" aria-label="Add server">+</button></nav>
+<nav id="panel"><header><strong id="head"></strong></header><div class="scroll">
+<div id="chanbox"><h2>Text channels</h2><div id="chans"></div><input id="newc" maxlength="20" placeholder="+ new channel" aria-label="New channel name, press Enter"></div>
+<div id="dmbox"><h2>Friends</h2><div id="friends"></div><input id="addf" maxlength="20" placeholder="+ add by username" aria-label="Add friend by username, press Enter">
+<h2>Group chats</h2><div id="groups"></div><button id="newGroupBtn" class="action">＋ Create group</button>
+<h2>Voice rooms</h2><div id="voiceRooms"></div></div>
+</div><div id="bar"><button id="me" aria-label="Profile"></button><button id="gear" aria-label="Settings" title="Settings">⚙</button></div></nav>
+<main><header><button id="menu" aria-label="Show menu">☰</button><strong id="title"></strong><small id="note"></small></header><div id="log" aria-live="polite"></div><div id="status">Connecting…</div><div class="send"><input id="text" maxlength="1000" autocomplete="off" aria-label="Message" placeholder="Say something"><button id="go">Send</button></div></main>
+<aside id="members"></aside>
+</div>
+<div id="gate"><h1>Nook</h1><p>Make an account to start chatting.</p><input id="uname" maxlength="20" placeholder="Username" aria-label="Username"><input id="pass" type="password" maxlength="64" placeholder="Password" aria-label="Password"><div><button id="signup">Sign up</button> <button id="login">Log in</button></div><p id="gmsg" aria-live="polite"></p></div>
+<dialog id="prof" aria-label="Profile"><strong id="pname"></strong><p>Your Nook profile</p>
+<label>What you're doing<input id="activityText" maxlength="100" placeholder="e.g. Playing Minecraft"></label>
+<label>Share activity with friends <input id="shareActivity" type="checkbox" checked></label>
+<button id="saveActivity" class="action">Save activity</button>
+<p id="myActivityPreview"></p>
+<button id="out">Log out</button> <button id="pclose">Close</button></dialog>
+<dialog id="groupDialog" aria-label="Create group chat">
+<strong>Create a group chat</strong>
+<input id="groupName" maxlength="32" placeholder="Group name" style="display:block;width:100%;margin:12px 0">
+<input id="groupMembers" placeholder="Usernames, comma separated" style="display:block;width:100%;margin:12px 0">
+<button id="createGroup">Create group</button> <button id="cancelGroup">Cancel</button>
+<p id="groupMsg"></p>
+</dialog>
+<dialog id="voiceDialog" aria-label="Voice room">
+<strong id="voiceTitle">Voice room</strong>
+<p id="voiceState">Voice room preview. Live audio requires a voice server.</p>
+<button id="voiceToggle">Join room</button> <button id="voiceClose">Close</button>
+</dialog>
+<dialog id="appsDialog" aria-label="Connected apps">
+<strong>Connected apps</strong>
+<p id="appsNote">Link services to show what you are listening to or playing. This prototype stores connection choices on this device; real account linking needs each service's OAuth/API setup.</p>
+<div id="apps"></div>
+<button id="appsClose">Done</button>
+</dialog>
+<dialog id="userDialog" aria-label="Member profile">
+<strong id="memberName">Member</strong>
+<div id="profileActivity"></div>
+<button id="dmMember">Message</button> <button id="memberClose">Close</button>
+</dialog>
+<dialog id="srv" aria-label="Add server"><strong>Add server</strong><input id="sname" maxlength="24" placeholder="Server name" aria-label="Server name"><button id="smake">Add server</button> <button id="scancel">Cancel</button></dialog>
+<dialog id="set" aria-label="Settings"><strong>Settings</strong>
+<label>Color<select id="look"><option value="gray">Gray</option><option value="white">White</option><option value="black">Black</option></select></label>
+<label>Text size<input type="range" id="size" min="13" max="22"></label>
+<label>Compact messages<input type="checkbox" id="compact"></label>
+<button id="connected" type="button">Connected apps</button>
+<button id="reset">Reset</button> <button id="done">Done</button>
+</dialog>
+<script>
+const $=id=>document.getElementById(id);
+let db=null,ready=false,current="general",msgs=[],extra=[],servers=[],server="home",people=new Map(),loaded=false,inside=false,myId=null,friends=null;
+const status=t=>$("status").textContent=t;
+const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e};
+const tab=(label,on,go)=>{const b=el("button",label);b.setAttribute("aria-current",on);b.onclick=go;return b};
+const av=(id,name)=>{const e=el("i",(name||"?")[0].toUpperCase());let h=0;for(const c of String(id||name))h=(h*31+c.charCodeAt(0))%360;e.className="av";e.style.background=`hsl(0 0% ${25+h%30}%)`;return e};
+function draw(){\n  drawSocial();
+  const dm=server==="dm",nameOf=id=>people.get(id)||(friends&&friends.get(id))||"Someone",key=id=>[myId,id].sort().join("|");
+  const pick=c=>()=>{current=c;document.body.classList.remove("open");draw()};
+  const all=[{id:"home",name:"Lounge"},...servers];
+  $("servers").replaceChildren(...all.map(v=>{const b=tab(v.name.slice(0,2).toUpperCase(),v.id===server,()=>{server=v.id;current="general";draw()});b.title=v.name;b.setAttribute("aria-label",v.name);return b}));
+  $("dm").setAttribute("aria-current",dm);
+  $("head").textContent=dm?"Direct messages":(all.find(v=>v.id===server)||all[0]).name;
+  $("chanbox").hidden=dm;$("dmbox").hidden=!dm;
+  const base=server==="home"?["general","gaming","random"]:["general"];
+  const names=[...new Set([...base,...extra.filter(c=>(c.server||"home")===server).map(c=>c.name)])];
+  $("chans").replaceChildren(...names.map(n=>tab("# "+n,n===current,pick(n))));
+  const ids=new Set(friends?friends.keys():[]);
+  for(const m of msgs)if(m.server==="dm"){const pair=String(m.channel).split("|");if(pair.includes(myId))ids.add(pair.find(i=>i!==myId))}
+  const rows=[...ids].map(id=>{
+    const d=el("div"),b=tab("",current===key(id),pick(key(id)));
+    d.className="f";b.append(av(id,nameOf(id)),el("span",nameOf(id)));d.append(b);
+    if(friends&&friends.has(id)){const x=el("button","×");x.setAttribute("aria-label","Remove "+nameOf(id));x.onclick=()=>saveFriend(id);d.append(x)}
+    return d;
+  });
+  if(!rows.length)rows.push(el("small","No friends yet. Add one below."));
+  $("friends").replaceChildren(...rows);
+  const other=dm&&current&&!groupChats.some(g=>g.id===current)?current.split("|").find(i=>i!==myId):"";
+  const group=groupChats.find(g=>g.id===current);
+  $("title").textContent=dm?(group?"▣ "+group.name:(other?"@ "+nameOf(other):"Pick a friend")):"# "+current;
+  $("note").textContent=dm?"Not private: others using this app could read these.":"";
+  const list=msgs.filter(m=>(m.server||"home")===server&&m.channel===current).sort((a,b)=>a.t-b.t);
+  const log=$("log");
+  log.replaceChildren(...list.map(m=>{
+    const d=el("div"),body=el("div"),name=people.get(m.uid)||m.name;
+    d.className="m";
+    body.append(el("b",name),el("small",new Date(m.t).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})));
+    if(friends&&m.uid&&m.uid!==myId&&!friends.has(m.uid)){const b=el("button","add friend");b.onclick=()=>saveFriend(m.uid,name);body.append(b)}
+    body.append(el("div",m.text));d.append(av(m.uid,name),body);return d;
+  }));
+  if(!list.length)log.textContent=dm&&!current?"Choose a friend or group chat to start messaging.":"No messages here yet. Say hi!";
+  log.scrollTop=log.scrollHeight;
+  $("members").replaceChildren(el("h2","Members, "+people.size),...[...people].map(([id,n])=>{
+    const b=el("button");b.className="member";b.append(av(id,n));
+    const info=el("span");info.append(el("span",n));
+    const a=activityByUser[id]||{};
+    info.append(el("small",a.share===false?"Activity hidden":(a.text||"No activity shared")));
+    b.append(info);b.onclick=()=>showMember(id,n);return b;
+  }));
+}
+async function send(){
+  const text=$("text").value.trim(),name=people.get(myId);
+  if(!name)return;
+  if(!text||!ready||!current)return;
+  const m={server,channel:current,name,text,t:Date.now()};\n  if(groupChats.some(g=>g.id===current))m.group=true;
+  if(myId)m.uid=myId;
+  $("text").value="";
+  if(!db){msgs.push(m);draw();return}
+  try{await db.doc("messages/"+m.t+"-"+Math.random().toString(36).slice(2,8)).set(m);status("")}
+  catch(e){$("text").value=text;status("Not sent. You may only have view access to this app.")}
+}
+async function saveFriend(id,name){
+  const d=db.doc("data/users/"+myId+"/"+id);
+  try{name===undefined?await d.delete():await d.set({id,name})}
+  catch(e){status("Couldn’t save your friends list. You may only have view access.")}
+}
+async function addChannel(){
+  const n=$("newc").value.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+  if(!n||!ready)return;
+  try{if(db)await db.doc("channels/"+(server==="home"?"":server+"--")+n).set({name:n,server});$("newc").value="";current=n;draw()}
+  catch(e){status("Couldn’t add the channel. You may only have view access.")}
+}
+$("go").onclick=send;
+$("text").onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)send()};
+$("newc").onkeydown=e=>{if(e.key==="Enter")addChannel()};
+const root=document.documentElement,keys=["look","size","compact"];
+let prefs={};try{prefs=JSON.parse(localStorage.getItem("prefs"))||{}}catch(e){}
+const names=["bg","ink","mute","side","sideink","line","hot","hotink"];
+const looks={gray:"#5c5c5c #ffffff #dedede #494949 #ffffff #767676 #e0e0e0 #000000",white:"#ffffff #111111 #666666 #ececec #111111 #d4d4d4 #333333 #ffffff",black:"#000000 #f2f2f2 #999999 #0e0e0e #e6e6e6 #2a2a2a #e6e6e6 #000000"};
+function apply(){
+  const look=looks[prefs.look]?prefs.look:"gray";
+  looks[look].split(" ").forEach((v,i)=>root.style.setProperty("--"+names[i],v));
+  root.style.colorScheme=look==="white"?"light":"dark";
+  document.body.style.fontSize=(prefs.size||16)+"px";
+  root.style.setProperty("--gap",prefs.compact?"2px":"12px");
+  $("look").value=look;$("size").value=prefs.size||16;$("compact").checked=!!prefs.compact;
+}
+function save(){try{localStorage.setItem("prefs",JSON.stringify(prefs))}catch(e){}apply()}
+
+const appNames=["Spotify","YouTube","TikTok","Discord","Yapper","Steam","Minecraft","Twitch"];
+let linkedApps={};let activityByUser={};
+try{linkedApps=JSON.parse(localStorage.getItem("nook-linked-apps")||"{}");activityByUser=JSON.parse(localStorage.getItem("nook-activity")||"{}")}catch(e){}
+function saveApps(){try{localStorage.setItem("nook-linked-apps",JSON.stringify(linkedApps))}catch(e){}}
+function renderApps(){
+  $("apps").replaceChildren(...appNames.map(name=>{
+    const row=el("div"),info=el("div"),button=el("button",linkedApps[name]?"Disconnect":"Connect");
+    row.className="approw";info.className="appinfo";info.append(el("strong",name),el("small",linkedApps[name]?"Connection preference saved on this device":"Not connected"));
+    button.onclick=()=>{if(linkedApps[name])delete linkedApps[name];else linkedApps[name]=true;saveApps();renderApps()};
+    row.append(info,button);return row;
+  }));
+}
+function getActivity(id){
+  const a=activityByUser[id]||{};
+  const linked=Object.keys(linkedApps).filter(n=>linkedApps[n]);
+  return a.share===false?"Activity hidden":(a.text||"No activity shared");
+}
+function showMember(id,name){
+  $("memberName").textContent=name;
+  const a=activityByUser[id]||{};
+  const panel=$("profileActivity");panel.replaceChildren();
+  const state=el("div",a.share===false?"Activity sharing is off":(a.text||"No activity shared"));
+  panel.append(el("small","CURRENT ACTIVITY"),state);
+  if(id===myId)panel.append(el("small","Only activity you choose to share appears here."));
+  $("dmMember").hidden=id===myId;
+  $("dmMember").onclick=()=>{server="dm";current=[myId,id].sort().join("|");$("userDialog").close();draw()};
+  $("userDialog").showModal();
+}
+function saveMyActivity(){
+  activityByUser[myId]={text:$("activityText").value.trim(),share:$("shareActivity").checked};
+  try{localStorage.setItem("nook-activity",JSON.stringify(activityByUser))}catch(e){}
+  $("myActivityPreview").textContent=activityByUser[myId].text?"Activity saved on this device.":"No activity set.";
+  draw();
+}
+
+for(const k of keys)$(k).oninput=e=>{prefs[k]=k==="compact"?e.target.checked:e.target.value;save()};
+
+$("connected").onclick=()=>{renderApps();$("appsDialog").showModal()};
+$("newGroupBtn").onclick=()=>$("groupDialog").showModal();
+$("createGroup").onclick=createGroup;
+$("cancelGroup").onclick=()=>$("groupDialog").close();
+$("voiceClose").onclick=()=>$("voiceDialog").close();
+$("voiceToggle").onclick=()=>{
+  const room=$("voiceDialog").dataset.room;
+  joinedVoice=joinedVoice===room?"":room;
+  $("voiceDialog").close();drawSocial();
+};
+$("appsClose").onclick=()=>$("appsDialog").close();
+$("memberClose").onclick=()=>$("userDialog").close();
+$("saveActivity").onclick=saveMyActivity;
+$("shareActivity").onchange=()=>{if(myId)saveMyActivity()};
+$("activityText").onkeydown=e=>{if(e.key==="Enter")saveMyActivity()};
+
+$("gear").onclick=()=>$("set").showModal();
+$("done").onclick=()=>$("set").close();
+$("reset").onclick=()=>{prefs={};save()};
+apply();
+draw();
+function gate(){
+  const name=people.get(myId),locked=!(name&&inside);
+  $("gate").hidden=!locked;
+  for(const e of document.querySelectorAll("#app"))e.inert=locked;
+  $("me").textContent="👤 "+(name||"");$("pname").textContent=name||"";
+}
+function setIn(v){inside=v;try{localStorage.setItem("in2",v?"1":"0")}catch(e){}gate();draw()}
+const gmsg=t=>$("gmsg").textContent=t;
+async function signup(){
+  const username=$("uname").value.trim();
+  if(!loaded)return gmsg("Still connecting. Try again in a moment.");
+  if(people.has(myId))return gmsg("You already have an account. Press Log in.");
+  if(!/^[\w-]{2,20}$/.test(username))return gmsg("Use 2 to 20 letters, numbers, _ or -.");
+  if([...people.values()].some(n=>n.toLowerCase()===username.toLowerCase()))return gmsg("That username is taken.");
+  const pw=$("pass").value;
+  if(pw.length<6)return gmsg("Use a password with at least 6 characters.");
+  try{await setPw(pw);$("pass").value="";await db.doc("profiles/"+myId).set({id:myId,username});people.set(myId,username);gmsg("");setIn(true)}
+  catch(e){gmsg("Couldn’t sign up. You may only have view access.")}
+}
+$("signup").onclick=signup;
+const pwDoc=()=>db.doc("data/users/"+myId+"/pw");
+async function hash(pw,salt){
+  const bytes=t=>new TextEncoder().encode(t);
+  const key=await crypto.subtle.importKey("raw",bytes(pw),"PBKDF2",false,["deriveBits"]);
+  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:bytes(salt),iterations:100000},key,256);
+  return Array.from(new Uint8Array(bits),v=>v.toString(16).padStart(2,"0")).join("");
+}
+async function setPw(pw){const salt=crypto.randomUUID();await pwDoc().set({salt,hash:await hash(pw,salt)})}
+$("login").onclick=async()=>{
+  if(!loaded)return gmsg("Still connecting. Try again in a moment.");
+  if(!people.has(myId))return gmsg("No account yet. Choose a username and password, then press Sign up.");
+  const pw=$("pass").value,wrong="Wrong username or password.";
+  if($("uname").value.trim().toLowerCase()!==people.get(myId).toLowerCase())return gmsg(wrong);
+  try{
+    const snap=await pwDoc().get();
+    if(snap.exists){const d=snap.data();if(await hash(pw,d.salt)!==d.hash)return gmsg(wrong)}
+    else{if(pw.length<6)return gmsg("Use a password with at least 6 characters.");await setPw(pw)}
+    $("pass").value="";gmsg("");setIn(true);
+  }catch(e){gmsg("Couldn’t log in. Try again.")}
+};
+$("dm").onclick=()=>{server="dm";current="";draw()};
+$("menu").onclick=()=>document.body.classList.toggle("open");
+$("me").onclick=()=>{
+  const a=activityByUser[myId]||{};
+  $("activityText").value=a.text||"";$("shareActivity").checked=a.share!==false;
+  $("myActivityPreview").textContent=a.text?"Activity saved on this device.":"No activity set.";
+  $("prof").showModal();
+};
+$("pclose").onclick=()=>$("prof").close();
+$("out").onclick=()=>{$("prof").close();setIn(false)};
+$("adds").onclick=()=>$("srv").showModal();
+$("scancel").onclick=()=>$("srv").close();
+$("smake").onclick=async()=>{
+  const name=$("sname").value.trim();if(!name)return;
+  const id="s"+Date.now().toString(36);
+  try{await db.doc("servers/"+id).set({id,name});server=id;current="general";$("sname").value="";draw()}
+  catch(e){status("Couldn’t add the server.")}
+  $("srv").close();
+};
+$("addf").onkeydown=e=>{
+  if(e.key!=="Enter"||!friends)return;
+  const q=$("addf").value.trim().toLowerCase(),hit=[...people].find(([id,n])=>id!==myId&&n.toLowerCase()===q);
+  if(!hit)return status("No account with that username yet.");
+  saveFriend(...hit);$("addf").value="";status("");
+};
+try{inside=localStorage.getItem("in2")==="1"}catch(e){}
+gate();
+(async()=>{
+  try{db=await window.claude.use("db");const u=await window.claude.use("user");myId=u?await u.id():null}catch(e){}
+  if(!db||!myId){gmsg("To make an account, sign in to claude.ai and open this with access to interact.");return}
+  ready=true;
+  const fail=()=>{status("Lost the connection. Reload to try again.");gmsg("Couldn’t connect. Reload to try again.")};
+  const all=(q,use)=>q.onSnapshot(s=>{use(s.docs.map(d=>d.data()));gate();draw()},fail);
+  all(db.collection("profiles"),a=>{
+    people=new Map(a.map(p=>[p.id,String(p.username)]));
+    for(const p of a)if(p.id)activityByUser[p.id]={text:String(p.activity||""),share:p.shareActivity!==false};
+    loaded=true;draw();
+  });
+  all(db.collection("servers"),a=>{servers=a.map(v=>({id:String(v.id),name:String(v.name)}))});
+  all(db.collection("channels"),a=>{extra=a});
+  all(db.collection("messages").orderBy("t","desc").limit(200),a=>{msgs=a;status("")});
+  all(db.collection("data/users/"+myId),a=>{friends=new Map(a.filter(f=>f.id).map(f=>[f.id,String(f.name)]))});
+})();
+</script>
+<script>
+if("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+}
+</script>
+</body>
+</html>
